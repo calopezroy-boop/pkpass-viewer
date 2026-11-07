@@ -389,6 +389,13 @@
       width: 100%;
     }
 
+    .nfc-notice {
+      color: #111111;
+      text-align: center;
+      font: 16px/1.4 Arial, Helvetica, sans-serif;
+      padding: 20px 10px;
+    }
+
     .barcode-number {
       width: 100%;
       margin-top: 5px;
@@ -813,6 +820,7 @@
         <div id="desktopAuxiliaryFields"></div>
 
         <div class="qr-wrapper">
+          <div id="desktopNfcNotice" class="nfc-notice" style="display:none">NFC ticket — use Apple Wallet for entry.<br>This image is a preview, not an entry credential.</div>
           <img
             id="qrImage"
             alt="Ticket barcode"
@@ -835,9 +843,9 @@
       </button>
 
       <p class="privacy-note">
-        The downloaded image contains a live ticket
-        barcode. Keep it private and share it only with
-        authorized team members.
+        Barcode ticket images contain private ticket data. Share only with
+        authorized team members. NFC ticket images are previews only;
+        use the original pass in Apple Wallet for entry.
       </p>
     </section>
   </main>
@@ -905,6 +913,7 @@
 
         <div class="mobile-qr-section">
           <div class="mobile-qr-wrapper">
+            <div id="mobileNfcNotice" class="nfc-notice" style="display:none">NFC ticket — use Apple Wallet for entry.<br>This image is a preview, not an entry credential.</div>
             <img
               id="mobileQrImage"
               alt="Ticket barcode"
@@ -1159,7 +1168,7 @@
     async function renderTicketResult(file, data) {
       populatePreview(data);
       applyPassDesign(data);
-      qrImage.src = data.qrDataUrl;
+      setEntryDisplay(data, qrImage, "barcodeNumber", "desktopNfcNotice");
       ticketCard.style.display = "block";
 
       await waitForImages([
@@ -1189,7 +1198,7 @@
 
       const button = document.createElement("button");
       button.className = "ticket-download-button";
-      button.textContent = "Download Ticket Image";
+      button.textContent = data.nfcOnly ? "Download NFC Preview" : "Download Ticket Image";
       button.addEventListener("click", () => {
         downloadTicket(data, button);
       });
@@ -1197,6 +1206,15 @@
       result.append(title, card, button);
       resultsGrid.append(result);
       ticketCard.style.display = "none";
+    }
+
+    function setEntryDisplay(data, image, numberId, noticeId) {
+      const nfcOnly = data.nfcOnly === true;
+      image.style.display = nfcOnly ? "none" : "block";
+      document.getElementById(numberId).style.display = nfcOnly ? "none" : "block";
+      document.getElementById(noticeId).style.display = nfcOnly ? "block" : "none";
+      if (nfcOnly) image.removeAttribute("src");
+      else image.src = data.qrDataUrl;
     }
 
     function populatePreview(data) {
@@ -1692,7 +1710,7 @@
     async function renderMobileTicketBlob(data) {
       populateMobileExport(data);
       applyPassDesign(data);
-      mobileQrImage.src = data.qrDataUrl;
+      setEntryDisplay(data, mobileQrImage, "mobileBarcodeNumber", "mobileNfcNotice");
 
       await waitForRequiredImages();
       fitBarcodeNumbers();

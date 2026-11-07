@@ -392,7 +392,13 @@ app.post(
         pass.barcode ??
         null;
 
-      if (!barcode?.message) {
+      // Preserve the barcode path when a pass supports both methods.
+      // NFC credentials are not barcodes and must not be returned or rendered.
+      const nfcOnly = !barcode?.message &&
+        typeof pass.nfc?.message === "string" &&
+        pass.nfc.message.length > 0;
+
+      if (!barcode?.message && !nfcOnly) {
         return res.status(400).json({
           error:
             "No barcode message was found in this PKPass.",
@@ -400,14 +406,14 @@ app.post(
       }
 
       const barcodeMessage =
-        String(barcode.message);
+        nfcOnly ? "" : String(barcode.message);
 
       /*
        * Current version renders the value as a QR code.
        * Native PDF417 and Aztec support can be added later.
        */
       const qrDataUrl =
-        await QRCode.toDataURL(
+        nfcOnly ? "" : await QRCode.toDataURL(
           barcodeMessage,
           {
             width: 700,
@@ -557,13 +563,15 @@ app.post(
           back: serializeFields(backFields),
         },
 
+        nfcOnly,
+
         barcodeFormat:
-          barcode.format ?? "",
+          barcode?.format ?? "",
 
         barcodeMessage,
 
         barcodeAlternateText:
-          barcode.altText ?? "",
+          barcode?.altText ?? "",
 
         qrDataUrl,
       });
