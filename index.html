@@ -748,7 +748,13 @@
     <section class="merge-box">
       <h2>Paciolan HAR + Apple passes</h2>
       <p>Create QR previews from a compatible Paciolan ticket HAR and its matching Apple passes. Supports the Paciolan order-history format; a matching barcode is required even when the Apple pass is NFC-only. Each ticket must match by event, date, seat and ticket identifier.</p>
-      <label for="paciolanPasses">Matching .pkpass files or .pkpasses bundle</label>
+      <label for="paciolanMode">Generation mode</label>
+      <select id="paciolanMode">
+        <option value="bulk">Bulk from one template</option>
+        <option value="matching">Match each Apple pass</option>
+      </select>
+      <p>Bulk: choose one .pkpass from the event and its HAR to create all captured tickets for that event. Matching mode: choose individual passes or a bundle.</p>
+      <label for="paciolanPasses">Template .pkpass, or matching passes in matching mode</label>
       <input id="paciolanPasses" type="file" accept=".pkpass,.pkpasses" multiple />
       <label for="paciolanHar">Paciolan ticket page .har</label>
       <input id="paciolanHar" type="file" accept=".har" />
@@ -2005,7 +2011,8 @@
         if (!passes.length || !har) throw Error('Choose the Paciolan HAR and matching Apple passes.');
         if (passes.length > 50 || passes.some(f => f.size > 20 * 1024 * 1024) || har.size > 50 * 1024 * 1024) throw Error('Use up to 50 passes, each under 20 MB, and a HAR under 50 MB.');
         status.textContent = 'Matching tickets and preparing QR previews…';
-        const results = await PaciolanMerger.generate(await Promise.all(passes.map(f => f.arrayBuffer())), JSON.parse(await har.text()), JSZip);
+        const generate = document.getElementById('paciolanMode').value === 'bulk' ? PaciolanMerger.generateBulk : PaciolanMerger.generate;
+        const results = await generate(await Promise.all(passes.map(f => f.arrayBuffer())), JSON.parse(await har.text()), JSZip);
         const transfer = new DataTransfer();
         results.forEach(result => transfer.items.add(new File([result.bytes], result.name, {type:'application/vnd.apple.pkpass'})));
         fileInput.files = transfer.files;
