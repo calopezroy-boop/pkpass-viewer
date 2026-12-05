@@ -744,6 +744,16 @@
       <button id="mergeButton">Generate viewer passes (.zip)</button>
       <p id="mergeStatus" role="status" aria-live="polite">One .pkpass per ticket, ready to load in the viewer.</p>
       <div id="mergeDownload"></div>
+    </section>
+    <section class="merge-box">
+      <h2>Iowa HAR + Apple passes</h2>
+      <p>Create QR previews from an Iowa ticket HAR and its matching Apple passes. Each ticket must match by event, date, seat and ticket identifier.</p>
+      <label for="iowaPasses">Matching .pkpass files or .pkpasses bundle</label>
+      <input id="iowaPasses" type="file" accept=".pkpass,.pkpasses" multiple />
+      <label for="iowaHar">Iowa ticket page .har</label>
+      <input id="iowaHar" type="file" accept=".har" />
+      <button id="iowaButton">Create Iowa QR previews</button>
+      <p id="iowaStatus" role="status" aria-live="polite">Viewer copies, not official Wallet passes. The issuer’s screenshots restriction still applies.</p>
     </section></div>
 
     <div
@@ -1983,6 +1993,29 @@
     }
   </script>
 
+  <script src="iowa-merger.js"></script>
+  <script>
+    document.getElementById('iowaButton').addEventListener('click', async () => {
+      const button = document.getElementById('iowaButton');
+      const status = document.getElementById('iowaStatus');
+      button.disabled = true;
+      try {
+        const passes = Array.from(document.getElementById('iowaPasses').files);
+        const har = document.getElementById('iowaHar').files[0];
+        if (!passes.length || !har) throw Error('Choose the Iowa HAR and matching Apple passes.');
+        if (passes.length > 50 || passes.some(f => f.size > 20 * 1024 * 1024) || har.size > 50 * 1024 * 1024) throw Error('Use up to 50 passes, each under 20 MB, and a HAR under 50 MB.');
+        status.textContent = 'Matching tickets and preparing QR previews…';
+        const results = await IowaMerger.generate(await Promise.all(passes.map(f => f.arrayBuffer())), JSON.parse(await har.text()), JSZip);
+        const transfer = new DataTransfer();
+        results.forEach(result => transfer.items.add(new File([result.bytes], result.name, {type:'application/vnd.apple.pkpass'})));
+        fileInput.files = transfer.files;
+        status.textContent = `${results.length} tickets matched. Rendering in the viewer below…`;
+        await analyzePkpass();
+        status.textContent = `${results.length} tickets matched. See the viewer results below for rendering status and downloads.`;
+      } catch (error) { status.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  </script>
   <script src="pass-merger.js"></script>
   <script>
     document.getElementById('mergeButton').addEventListener('click', async () => {

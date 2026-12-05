@@ -1,0 +1,66 @@
+(function(root){'use strict';
+function extract(har) {
+  const records = new Map();
+  for (const entry of har.log?.entries || []) {
+    let url; try { url = new URL(entry.request.url); } catch { continue; }
+    if (url.hostname !== 'hawkeyesports.evenue.net' || !url.pathname.startsWith('/pac-api/orderhistory-event/') || entry.response?.status !== 200) continue;
+    const c = entry.response.content;
+    let data; try { data = JSON.parse(c.encoding === 'base64' ? new TextDecoder().decode(Uint8Array.from(atob(c.text), c => c.charCodeAt(0))) : c.text); } catch { continue; }
+    for (const event of data.events || []) for (const seat of event.seats || []) {
+      if (typeof seat.barcode !== 'string' || !/^\d+$/.test(seat.barcode)) throw Error('Missing or unsupported barcode.');
+      const key = JSON.stringify([event.seasonCd,event.eventCd,seat.section,seat.row,seat.seats]);
+      if (records.has(key) && records.get(key).seat.barcode !== seat.barcode) throw Error('Conflicting barcode captures; no preview generated.');
+      records.set(key,{event,seat});
+    }
+  }
+  if (!records.size) throw Error('No Iowa event records found.');
+  return [...records.values()];
+}
+function match(pass, records) {
+  const ticket = pass.eventTicket || {};
+  const aux = Object.fromEntries((ticket.auxiliaryFields || []).map(f=>[f.key,String(f.value)]));
+  const info = ticket.userInfo || {};
+  const id = (ticket.backFields || []).find(f=>f.key === 'ticketIdentifier')?.value;
+  const found = records.filter(({event,seat}) => event.seasonCd === info.seasonCode && event.eventCd === info.eventCode && String(seat.section) === aux.section && String(seat.row) === aux.row && String(seat.seats) === aux.seat);
+  if (found.length !== 1 || String(id) !== found[0].seat.barcode || Date.parse(pass.relevantDate) !== Date.parse(found[0].event.eventDt)) throw Error('Event, date, seat or ticket identifier mismatch.');
+  return found[0];
+}
+
+async function generate(files, har, JSZip) {
+  const records = extract(har), output = [], seen = new Set();
+  async function convert(bytes) {
+    const zip = await JSZip.loadAsync(bytes);
+    if (!zip.file('pass.json')) {
+      const entries = Object.values(zip.files).filter(e => !e.dir && e.name.endsWith('.pkpass'));
+      if (!entries.length || entries.length > 50) throw Error('Choose a bundle containing 1–50 passes.');
+      for (const entry of entries) await convert(await entry.async('uint8array'));
+      return;
+    }
+    const original = JSON.parse(await zip.file('pass.json').async('string'));
+    const {seat} = match(original, records);
+    if (seen.has(seat.barcode)) throw Error('Duplicate ticket selected.');
+    seen.add(seat.barcode);
+    if (seen.size > 50) throw Error('Choose no more than 50 tickets.');
+    const pass = {formatVersion:1, serialNumber:'viewer-iowa-'+output.length,
+      description:original.description, organizationName:original.organizationName,
+      backgroundColor:original.backgroundColor, foregroundColor:original.foregroundColor,
+      labelColor:original.labelColor, relevantDate:original.relevantDate,
+      eventTicket: {headerFields:original.eventTicket.headerFields,
+        primaryFields:original.eventTicket.primaryFields,
+        secondaryFields:original.eventTicket.secondaryFields,
+        auxiliaryFields:original.eventTicket.auxiliaryFields},
+      barcodes:[{format:'PKBarcodeFormatQR',message:seat.barcode,messageEncoding:'utf-8',altText:seat.barcode}],
+      userInfo:{viewerOnly:true,unsigned:true,source:'Iowa HAR and matching Apple pass'}};
+    const result = new JSZip();
+    result.file('pass.json',JSON.stringify(pass));
+    for (const [name,entry] of Object.entries(zip.files)) {
+      if (!entry.dir && /^(icon|logo|strip|background|thumbnail|footer|artwork)(@\dx)?\.png$/i.test(name)) result.file(name,await entry.async('uint8array'));
+    }
+    output.push({name:`iowa-${seat.section}-${seat.row}-${seat.seats}`.replace(/[^a-zA-Z0-9_-]/g,'_')+'.pkpass',bytes:await result.generateAsync({type:'uint8array',compression:'DEFLATE'})});
+  }
+  for (const file of files) await convert(file);
+  if (!output.length) throw Error('Choose matching Apple passes.');
+  return output;
+}
+root.IowaMerger={extract,match,generate};
+})(globalThis);
