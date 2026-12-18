@@ -7,12 +7,17 @@ function invalidate(){
 }
 const hint=$('event').textContent;
 $('choose').onclick=()=>$('files').click();
+function updateReview(){
+ $('status').textContent=passes.size+' previews ready. Seat matches checked. '+($('reviewed').checked?'You checked the numbers against Google Wallet.':'Numbers entered manually.')+' Use the official pass for entry.';
+}
+$('reviewed').onchange=()=>{if($('cards').childElementCount)updateReview()};
 function reset(){
+ $('reviewed').checked=false;$('reviewed').disabled=true;
  $('choose').disabled=false; $('count').textContent='0 seats loaded';
  invalidate(); passes.clear(); $('event').textContent=hint; $('rows').value=''; $('rows').disabled=$('make').disabled=true;
 }
 $('reset').onclick=()=>{$('files').value='';reset()};
-$('rows').oninput=invalidate;
+$('rows').oninput=()=>{$('reviewed').checked=false;invalidate()};
 async function art(zip,name){
  const f=zip.file(name+'@2x.png')||zip.file(name+'.png')||zip.file(name+'@3x.png');
  if(!f)return null;
@@ -38,7 +43,7 @@ $('files').onchange=async()=>{
  invalidate();
  const rev=generation,batch=new Map(passes),first=passes.values().next().value;
  let id=first?JSON.stringify([first.name,first.venue,first.date]):'',duplicates=0;
- $('choose').disabled=$('rows').disabled=$('make').disabled=true;
+ $('reviewed').disabled=$('choose').disabled=$('rows').disabled=$('make').disabled=true;
  $('status').textContent='Reading passes…';
  try{
   for(const file of files){
@@ -66,6 +71,7 @@ $('files').onchange=async()=>{
    for(const t of a)if(!bySeat.has(key(t.seat)))lines.push(t.seat.join(',')+',');
    $('rows').value=lines.join('\n');
   }
+  if(added) $('reviewed').checked=false;
   passes=batch;
   $('count').textContent=a.length+(a.length===1?' seat loaded':' seats loaded');
   $('event').textContent=[a[0].name,a[0].venue,a[0].date.slice(0,16).replace('T',' ')].join(' · ');
@@ -73,7 +79,7 @@ $('files').onchange=async()=>{
  }catch(e){
   if(rev===generation)$('status').textContent=(e instanceof TypeError?'Unable to read this pass format.':e.message)+' No new seats added.';
  }finally{
-  if(rev===generation){$('choose').disabled=false;$('rows').disabled=$('make').disabled=!passes.size}
+  if(rev===generation){$('choose').disabled=false;$('reviewed').disabled=$('rows').disabled=$('make').disabled=!passes.size}
  }
 };
 function match(){
@@ -100,15 +106,13 @@ function draw(t,code){
  g.fillStyle=t.color||'#173d76';g.fillRect(0,0,780,326);
  if(t.logo){const r=Math.min(330/t.logo.width,90/t.logo.height);g.drawImage(t.logo,36,16,r*t.logo.width,r*t.logo.height)}
  if(t.strip)g.drawImage(t.strip,0,122,780,204);
- g.fillStyle='#101b30';g.beginPath();g.roundRect(420,15,330,92,18);g.fill();
- g.textAlign='center';text('PREVIEW',585,54,31);text('NOT FOR ENTRY',585,87,26);
  g.textAlign='left';text(t.venue,48,393,27);text(t.name,48,464,46);text(t.date.slice(0,16).replace('T',' '),48,525,30);
  t.seat.forEach((s,i)=>{text(['SECTION','ROW','SEAT'][i],48+i*243,608,23);text(s,48+i*243,672,44,204)});
  const {size,data}=qr.create(code).modules;
  const unit=Math.floor(448/(size+8)),start=(780-size*unit)/2;
  g.fillStyle='white';g.fillRect(166,730,448,448);g.fillStyle='black';
  data.forEach((v,i)=>{if(v)g.fillRect(start+(i%size)*unit,730+start-166+Math.floor(i/size)*unit,unit,unit)});
- g.textAlign='center';text(code,390,1241,35);return c;
+ g.textAlign='center';text(code,390,1222,34);text('PREVIEW · NOT FOR ENTRY',390,1263,26);return c;
 }
 function download(blob,name){
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
@@ -124,7 +128,7 @@ $('make').onclick=()=>{
    button.textContent='Download '+t.seat.join(' / ');button.onclick=async()=>download(await png(c),c.dataset.name);
    card.append(c,button);$('cards').append(card);
   }
-  $('save').disabled=false;$('status').textContent=passes.size+' previews ready. Seat matches checked. Barcode validity is unverified.';
+  $('save').disabled=false;updateReview();
  }catch(e){invalidate();$('status').textContent=e.message}
 };
 $('save').onclick=async()=>{
