@@ -5,8 +5,11 @@ let passes=new Map(), generation=0;
 function invalidate(){
  generation++; $('cards').replaceChildren(); $('save').disabled=true; $('status').textContent='';
 }
+const hint=$('event').textContent;
+$('choose').onclick=()=>$('files').click();
 function reset(){
- invalidate(); passes.clear(); $('event').textContent=''; $('rows').value=''; $('rows').disabled=$('make').disabled=true;
+ $('choose').disabled=false; $('count').textContent='0 seats loaded';
+ invalidate(); passes.clear(); $('event').textContent=hint; $('rows').value=''; $('rows').disabled=$('make').disabled=true;
 }
 $('reset').onclick=()=>{$('files').value='';reset()};
 $('rows').oninput=invalidate;
@@ -29,10 +32,16 @@ async function parse(bytes){
  return {seat,name,venue,date,color:p.backgroundColor,logo:await art(z,'logo'),strip:await art(z,'strip')};
 }
 $('files').onchange=async()=>{
- reset();const rev=generation, batch=new Map();let id='';
+ const files=Array.from($('files').files);
+ if(!files.length)return;
+ $('files').value='';
+ invalidate();
+ const rev=generation,batch=new Map(passes),first=passes.values().next().value;
+ let id=first?JSON.stringify([first.name,first.venue,first.date]):'',duplicates=0;
+ $('choose').disabled=$('rows').disabled=$('make').disabled=true;
  $('status').textContent='Reading passes…';
  try{
-  for(const file of $('files').files){
+  for(const file of files){
    const items=/\.pkpasses$/i.test(file.name)?(await JSZip.loadAsync(file)).file(/\.pkpass$/i):[file];
    check(items.length,'Empty bundle.');
    for(const item of items){
@@ -41,19 +50,31 @@ $('files').onchange=async()=>{
     const event=JSON.stringify([t.name,t.venue,t.date]);
     check(!id||id===event,'Mixed events or dates. Choose one event.');
     id=event;
-    check(!batch.has(key(t.seat)),'Duplicate seat '+t.seat.join(' / '));
+    if(batch.has(key(t.seat))){duplicates++;continue}
     batch.set(key(t.seat),t);
    }
   }
   if(rev!==generation)return;
   check(batch.size,'Choose at least one pass.');
+  const added=batch.size-passes.size;
+  const a=[...batch.values()].sort((x,y)=>x.seat.join('|').localeCompare(y.seat.join('|'),'en',{numeric:true}));
+  const lines=$('rows').value.split(/\r?\n/).filter(line=>line.trim());
+  const bySeat=new Map(lines.map(line=>[key(line.split(/[,\t]/).slice(0,3)),line]));
+  if(bySeat.size===lines.length && [...bySeat.keys()].every(k=>batch.has(k))){
+   $('rows').value=a.map(t=>bySeat.get(key(t.seat))??t.seat.join(',')+',').join('\n');
+  }else{
+   for(const t of a)if(!bySeat.has(key(t.seat)))lines.push(t.seat.join(',')+',');
+   $('rows').value=lines.join('\n');
+  }
   passes=batch;
-  const a=[...batch.values()].sort((a,b)=>a.seat.join('|').localeCompare(b.seat.join('|'),'en',{numeric:true}));
-  $('event').textContent=[a[0].name,a[0].venue,a[0].date.slice(0,16).replace('T',' '),a.length+' seats'].join(' · ');
-  $('rows').value=a.map(t=>t.seat.join(',')+',').join('\n');
-  $('rows').disabled=$('make').disabled=false;
-  $('status').textContent='Add the digits after each final comma.';
- }catch(e){if(rev===generation)$('status').textContent=e instanceof TypeError?'Unable to read this pass format.':e.message}
+  $('count').textContent=a.length+(a.length===1?' seat loaded':' seats loaded');
+  $('event').textContent=[a[0].name,a[0].venue,a[0].date.slice(0,16).replace('T',' ')].join(' · ');
+  $('status').textContent=added+' added. '+(duplicates?duplicates+' duplicate seats skipped. ':'')+'Add more passes or complete the barcode column. Clear starts a new event.';
+ }catch(e){
+  if(rev===generation)$('status').textContent=(e instanceof TypeError?'Unable to read this pass format.':e.message)+' No new seats added.';
+ }finally{
+  if(rev===generation){$('choose').disabled=false;$('rows').disabled=$('make').disabled=!passes.size}
+ }
 };
 function match(){
  const used=new Set(), values=new Map(),errors=[];
@@ -79,9 +100,10 @@ function draw(t,code){
  g.fillStyle=t.color||'#173d76';g.fillRect(0,0,780,326);
  if(t.logo){const r=Math.min(330/t.logo.width,90/t.logo.height);g.drawImage(t.logo,36,16,r*t.logo.width,r*t.logo.height)}
  if(t.strip)g.drawImage(t.strip,0,122,780,204);
- g.fillStyle='#ffcb69';g.fillRect(0,326,780,68);g.fillStyle='#131d2d';g.font='bold 29px system-ui';g.textAlign='center';g.fillText('MANUAL PREVIEW · NOT FOR ENTRY',390,371);
- g.textAlign='left';text(t.venue,48,448,27);text(t.name,48,512,46);text(t.date.slice(0,16).replace('T',' '),48,563,30);
- t.seat.forEach((s,i)=>{text(['SECTION','ROW','SEAT'][i],48+i*243,632,23);text(s,48+i*243,688,44,204)});
+ g.fillStyle='#101b30';g.beginPath();g.roundRect(420,15,330,92,18);g.fill();
+ g.textAlign='center';text('PREVIEW',585,54,31);text('NOT FOR ENTRY',585,87,26);
+ g.textAlign='left';text(t.venue,48,393,27);text(t.name,48,464,46);text(t.date.slice(0,16).replace('T',' '),48,525,30);
+ t.seat.forEach((s,i)=>{text(['SECTION','ROW','SEAT'][i],48+i*243,608,23);text(s,48+i*243,672,44,204)});
  const {size,data}=qr.create(code).modules;
  const unit=Math.floor(448/(size+8)),start=(780-size*unit)/2;
  g.fillStyle='white';g.fillRect(166,730,448,448);g.fillStyle='black';

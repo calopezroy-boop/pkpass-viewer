@@ -15,11 +15,12 @@ button:disabled{opacity:.45;cursor:default}#reset{background:#30435f}#status{whi
 <h1>Manual barcode previews</h1>
 <p>Use one NFC pass per seat. Each QR encodes the digits you enter. These previews cannot verify admission or change Apple Wallet.</p>
 <section><label for="files">1 &nbsp; Choose .pkpass files or .pkpasses bundles</label>
-<input id="files" type="file" accept=".pkpass,.pkpasses" multiple>
-<p id="event"></p>
+<button id="choose" type="button">Add passes</button> <strong id="count" aria-live="polite">0 seats loaded</strong>
+<input hidden id="files" type="file" accept=".pkpass,.pkpasses" multiple>
+<p id="event">Add files in one or more selections. Clear starts a new event.</p>
 <label for="rows">2 &nbsp; Section, row, seat, barcode</label>
 <p>Complete each line or paste four columns from a spreadsheet. Keep leading zeros. Use one event per batch.</p>
-<textarea id="rows" autocomplete="off" autocapitalize="off" spellcheck="false" rows="6" placeholder="113, X, 1, 00123456789" disabled></textarea>
+<textarea id="rows" autocomplete="off" autocapitalize="off" spellcheck="false" rows="12" placeholder="113, X, 1, 00123456789" disabled></textarea>
 <button id="make" disabled>Preview QRs</button><button id="save" disabled>Download ZIP</button><button id="reset">Clear</button>
 <div id="status" role="status"></div></section><div id="cards"></div></main>
 <!--bundle-->
