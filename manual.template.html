@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<title>Manual barcode previews · PKPass Viewer</title>
+<style>
+*{box-sizing:border-box}body{background:#080f1b;color:#eef4ff;font:15px/1.5 system-ui;margin:0;color-scheme:dark}
+main{max-width:1000px;margin:auto;padding:36px 16px}small{color:#83bfff;font-weight:700;letter-spacing:2px}
+h1{font-size:clamp(24px,4vw,34px);letter-spacing:-1px;margin:8px 0}p{color:#b9c8dc;margin:6px 0 16px}
+section{background:#101c30;padding:20px;border-radius:18px;border:1px solid #30425d;margin:20px 0}
+label{display:block;font-weight:650;margin-bottom:8px}input,textarea{max-width:100%;padding:10px;background:#081221;border:1px solid #354961;border-radius:9px;color:white}
+textarea{width:100%;font:15px/1.7 monospace}button,::file-selector-button{background:#1967db;border:none;padding:11px 16px;border-radius:10px;font-weight:650;color:white;cursor:pointer;margin:4px 6px 4px 0}
+button:disabled{opacity:.45;cursor:default}#reset{background:#30435f}#status{white-space:pre-line;color:#ffda95;overflow-wrap:anywhere;margin:12px 0 0}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:16px}canvas{width:100%;border-radius:18px;display:block}article{max-width:390px}article button{width:100%}
+</style><main><small>PKPASS VIEWER &nbsp; / &nbsp; LOCAL ONLY</small>
+<h1>Manual barcode previews</h1>
+<p>Use one NFC pass per seat. Each QR encodes the digits you enter. These previews cannot verify admission or change Apple Wallet.</p>
+<section><label for="files">1 &nbsp; Choose .pkpass files or .pkpasses bundles</label>
+<input id="files" type="file" accept=".pkpass,.pkpasses" multiple>
+<p id="event"></p>
+<label for="rows">2 &nbsp; Section, row, seat, barcode</label>
+<p>Complete each line or paste four columns from a spreadsheet. Keep leading zeros. Use one event per batch.</p>
+<textarea id="rows" autocomplete="off" autocapitalize="off" spellcheck="false" rows="6" placeholder="113, X, 1, 00123456789" disabled></textarea>
+<button id="make" disabled>Preview QRs</button><button id="save" disabled>Download ZIP</button><button id="reset">Clear</button>
+<div id="status" role="status"></div></section><div id="cards"></div></main>
+<!--bundle-->
+</html>
