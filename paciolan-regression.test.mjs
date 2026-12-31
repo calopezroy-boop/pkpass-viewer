@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import './paciolan-merger.js';
+const api=globalThis.PaciolanMerger;
+const event={seasonCd:'S',eventCd:'E',eventDt:'2026-01-01T00:00:00Z',seats:[{type:'G',section:'',barcode:'123'},{type:'G',section:'',barcode:'456'}]};
+const entry={request:{url:'https://example.com/pac-api/orderhistory-event/S/E'},response:{status:200,content:{text:JSON.stringify({events:[event]})}}};
+const records=api.extract({log:{entries:[entry,entry]}});
+assert.equal(records.length,2,'GA tickets stay distinct and duplicate captures collapse');
+const pass={passTypeIdentifier:'pass.com.paciolan.test',relevantDate:event.eventDt,eventTicket:{userInfo:{seasonCode:'S',eventCode:'E'},auxiliaryFields:[],backFields:[{key:'ticketIdentifier',value:'123'}]}};
+assert.equal(api.match(pass,records).seat.barcode,'123');
+pass.eventTicket.backFields[0].value='999';
+assert.throws(()=>api.match(pass,records),/mismatch/);
+const reserved={event,seat:{section:'1',row:'A',seats:'2',barcode:'123'}};
+pass.eventTicket.backFields[0].value='123';
+pass.eventTicket.auxiliaryFields=[{key:'section',value:'1'},{key:'row',value:'A'},{key:'seat',value:'2'}];
+assert.equal(api.match(pass,[reserved]),reserved);
+pass.eventTicket.auxiliaryFields[2].value='3';
+assert.throws(()=>api.match(pass,[reserved]),/mismatch/);
+console.log('Paciolan GA and reserved-seat regression checks passed.');

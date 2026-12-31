@@ -1,17 +1,23 @@
 (function(root){'use strict';
+function isGeneralAdmission(seat) { return seat.type === 'G'; }
+function ticketFields(seat) {
+  return isGeneralAdmission(seat)
+    ? [{key:'section',label:'ADMISSION',value:'General Admission'}]
+    : ['section','row','seat'].map(key => ({key,label:key.toUpperCase(),value:String(key === 'seat' ? seat.seats : seat[key])}));
+}
 function extract(har) {
   const records = new Map();
   for (const entry of har.log?.entries || []) {
     let url; try { url = new URL(entry.request.url); } catch { continue; }
     if (url.protocol !== 'https:' || !url.pathname.startsWith('/pac-api/orderhistory-event/') || entry.response?.status !== 200) continue;
-    const c = entry.response.content;
+    const c = entry.response.content || {};
     let data; try { data = JSON.parse(c.encoding === 'base64' ? new TextDecoder().decode(Uint8Array.from(atob(c.text), c => c.charCodeAt(0))) : c.text); } catch { continue; }
     if (!Array.isArray(data.events)) continue;
     for (const event of data.events) for (const seat of (Array.isArray(event.seats) ? event.seats : [])) {
-      if (!event.seasonCd || !event.eventCd || !event.eventDt || seat.section == null || seat.row == null || seat.seats == null) continue;
+      if (!event.seasonCd || !event.eventCd || !event.eventDt || (!isGeneralAdmission(seat) && (seat.section == null || seat.row == null || seat.seats == null))) continue;
       if (seat.rotatingBarcode || seat.show_qr_rotation === true || seat.show_qr_rotation === 1 || seat.show_qr_rotation === '1') throw Error('Rotating barcode records cannot be exported as static QR previews.');
       if (typeof seat.barcode !== 'string' || !/^\d+$/.test(seat.barcode)) throw Error('Missing or unsupported barcode.');
-      const key = JSON.stringify([url.origin,event.seasonCd,event.eventCd,seat.section,seat.row,seat.seats]);
+      const key = JSON.stringify([url.origin,event.seasonCd,event.eventCd,isGeneralAdmission(seat) ? ['GA',seat.barcode] : [seat.section,seat.row,seat.seats]]);
       if (records.has(key) && records.get(key).seat.barcode !== seat.barcode) throw Error('Conflicting barcode captures; no preview generated.');
       records.set(key,{event,seat,origin:url.origin});
     }
@@ -27,7 +33,7 @@ function match(pass, records) {
   const id = (ticket.backFields || []).find(f=>f.key === 'ticketIdentifier')?.value
     ?? (pass.barcodes || []).find(b=>b.format === 'PKBarcodeFormatQR')?.message
     ?? (pass.barcode?.format === 'PKBarcodeFormatQR' ? pass.barcode.message : undefined);
-  const found = records.filter(({event,seat}) => event.seasonCd === info.seasonCode && event.eventCd === info.eventCode && String(seat.section) === aux.section && String(seat.row) === aux.row && String(seat.seats) === aux.seat);
+  const found = records.filter(({event,seat}) => event.seasonCd === info.seasonCode && event.eventCd === info.eventCode && String(id) === seat.barcode && (isGeneralAdmission(seat) || (String(seat.section) === aux.section && String(seat.row) === aux.row && String(seat.seats) === aux.seat)));
   if (found.length !== 1 || String(id) !== found[0].seat.barcode || Date.parse(pass.relevantDate) !== Date.parse(found[0].event.eventDt)) throw Error('Event, date, seat or ticket identifier mismatch.');
   return found[0];
 }
@@ -54,7 +60,7 @@ async function generate(files, har, JSZip) {
       eventTicket: {headerFields:original.eventTicket.headerFields,
         primaryFields:original.eventTicket.primaryFields,
         secondaryFields:original.eventTicket.secondaryFields,
-        auxiliaryFields:original.eventTicket.auxiliaryFields},
+        auxiliaryFields:ticketFields(seat)},
       barcodes:[{format:'PKBarcodeFormatQR',message:seat.barcode,messageEncoding:'utf-8',altText:seat.barcode}],
       userInfo:{viewerOnly:true,unsigned:true,source:'Paciolan HAR and matching Apple pass'}};
     const result = new JSZip();
@@ -62,7 +68,7 @@ async function generate(files, har, JSZip) {
     for (const [name,entry] of Object.entries(zip.files)) {
       if (!entry.dir && /^(icon|logo|strip|background|thumbnail|footer|artwork)(@\dx)?\.png$/i.test(name)) result.file(name,await entry.async('uint8array'));
     }
-    output.push({name:`paciolan-${seat.section}-${seat.row}-${seat.seats}`.replace(/[^a-zA-Z0-9_-]/g,'_')+'.pkpass',bytes:await result.generateAsync({type:'uint8array',compression:'DEFLATE'})});
+    output.push({name:(isGeneralAdmission(seat) ? `paciolan-GA-${output.length+1}` : `paciolan-${seat.section}-${seat.row}-${seat.seats}`).replace(/[^a-zA-Z0-9_-]/g,'_')+'.pkpass',bytes:await result.generateAsync({type:'uint8array',compression:'DEFLATE'})});
   }
   for (const file of files) await convert(file);
   if (!output.length) throw Error('Choose matching Apple passes.');
@@ -86,8 +92,7 @@ async function generateBulk(files, har, JSZip) {
     seen.add(seat.barcode);
     const pass = JSON.parse(JSON.stringify(original));
     // Never carry the template seat, admission category or access privileges to other seats.
-    pass.eventTicket.auxiliaryFields = ['section','row','seat'].map(key => ({key,
-      label:key.toUpperCase(),value:String(key === 'seat' ? seat.seats : seat[key])}));
+    pass.eventTicket.auxiliaryFields = ticketFields(seat);
     pass.eventTicket.backFields = [{key:'ticketIdentifier',label:'Ticket Identifier',value:seat.barcode}];
     delete pass.barcode;
     delete pass.barcodes;
@@ -97,7 +102,10 @@ async function generateBulk(files, har, JSZip) {
       if (!entry.dir && /^(icon|logo|strip|background|thumbnail|footer|artwork)(@\dx)?\.png$/i.test(name)) copy.file(name,await entry.async('uint8array'));
     }
     const generated = await generate([await copy.generateAsync({type:'uint8array'})],har,JSZip);
-    output.push(...generated);
+    for (const item of generated) {
+      if (isGeneralAdmission(seat)) item.name = `paciolan-GA-${output.length+1}.pkpass`;
+      output.push(item);
+    }
   }
   return output;
 }
