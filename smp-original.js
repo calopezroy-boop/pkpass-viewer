@@ -38,7 +38,8 @@ function draw(layout,t,img){
  g.fillStyle='#fff';g.beginPath();g.roundRect(140,668,500,500,20);g.fill();
  // Preserve the rendered bitmap. Integer enlargement keeps its original pixels intact.
  const factor=Math.max(1,Math.floor(410/img.width)),side=Math.min(410,img.width*factor);
- g.imageSmoothingEnabled=false;g.drawImage(img,Math.floor((780-side)/2),Math.floor(668+(500-side)/2),side,side);
+ g.imageSmoothingEnabled=false;g.drawImage(img,Math.floor((780-side)/2),Math.floor(668+((t.barcodeNumber?450:500)-side)/2),side,side);
+ if(t.barcodeNumber){g.textAlign='center';text(t.barcodeNumber,390,1145,460,29,'500','#111827')}
  g.textAlign='center';text('Original SMP QR · captured copy',390,1217,710,24,'700');
  text('Keep the original SMP page available.',390,1254,710,22,'400');
  return c;
@@ -50,9 +51,9 @@ $('make').onclick=async()=>{
  try{
   check($('review').checked,'Confirm the original QR can be exported before continuing.');
   const layout=await parseLayout($('layout').files[0]),files=[...$('captures').files];check(files.length&&files.length<=50,'Choose 1–50 SMP capture files.');
-  const used=new Set(),batch=document.createDocumentFragment();
+  const used=new Set(),batch=document.createDocumentFragment();let missingNumber=0;
   for(let i=0;i<files.length;i++){
-   check(files[i].size<=512*1024,'Capture file exceeds 512 KB.');const t=validateCapture(JSON.parse(await files[i].text()));checkLayout(layout,t);
+   check(files[i].size<=512*1024,'Capture file exceeds 512 KB.');const t=validateCapture(JSON.parse(await files[i].text()));checkLayout(layout,t);if(!t.barcodeNumber)missingNumber++;
    const key=[t.section,t.row,t.seat].map(normalizeEvent).join('|');check(!used.has(key),'Duplicate SMP seat: '+t.section+' / '+t.row+' / '+t.seat);used.add(key);
    const img=await bitmap(t.qrImage);const c=draw(layout,t,img);img.close();
    if(gen!==rev)return;
@@ -62,7 +63,7 @@ $('make').onclick=async()=>{
    a.href=t.sourceUrl;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open original SMP ticket';a.style.display='block';a.style.marginTop='10px';
    article.append(c,button,a);batch.append(article);
   }
-  if(gen===rev){$('cards').append(batch);$('save').disabled=false;status(files.length+' layout(s) ready. Game verified; seat details and QR come from the SMP captures. Admission validity is not verified.')}
+  if(gen===rev){$('cards').append(batch);$('save').disabled=false;status(files.length+' layout(s) ready. Game verified; seat details and QR come from the SMP captures. Admission validity is not verified.'+(missingNumber?' '+missingNumber+' capture(s) have no visible barcode number. Re-capture using the updated bookmark if the original shows one.':''))}
  }catch(e){if(gen===rev)status(e.message,true)}finally{$('make').disabled=false}
 };
 $('save').onclick=async()=>{const gen=rev,z=new JSZip();$('save').disabled=true;

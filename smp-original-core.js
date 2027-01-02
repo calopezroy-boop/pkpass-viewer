@@ -20,7 +20,8 @@ export function validateCapture(raw){
  const qrImage=text('qrImage',400000);
  if(!/^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(qrImage))throw Error('Capture must contain the original QR PNG.');
  if(!Number.isFinite(Date.parse(String(raw.capturedAt))))throw Error('Missing capture timestamp.');
- return {sourceUrl,eventName,venue,date,section,row,seat,qrImage,capturedAt:String(raw.capturedAt)};
+ const barcodeNumber=typeof raw.barcodeNumber==='string'&&/^\d{10,24}$/.test(raw.barcodeNumber)?raw.barcodeNumber:'';
+ return {sourceUrl,eventName,venue,date,section,row,seat,qrImage,barcodeNumber,capturedAt:String(raw.capturedAt)};
 }
 export function checkLayout(layout,ticket){
  const equivalent=(a,b)=>normalizeEvent(a)===normalizeEvent(b);
